@@ -1,0 +1,14 @@
+{
+  "manifest_version": 3,
+  "name": "InstaAdBlocker",
+  "description": "Blendet gesponserte Beiträge und Reels auf instagram.com aus.",
+  "version": "1.0",
+  "content_scripts": [
+    {
+      "matches": ["*://*.instagram.com/*"],
+      "js": ["content.js"],
+      "css": ["content.css"],
+      "run_at": "document_start"
+    }
+  ]
+}

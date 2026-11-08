@@ -1,0 +1,35 @@
+name: InstaAdBlocker IPA bauen
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "InstaAdBlocker/**"
+      - ".github/workflows/instaadblocker-ipa.yml"
+
+jobs:
+  build:
+    runs-on: macos-15
+    defaults:
+      run:
+        working-directory: InstaAdBlocker
+    steps:
+      - uses: actions/checkout@v4
+      - name: XcodeGen installieren
+        run: brew install xcodegen
+      - name: Xcode-Projekt erzeugen
+        run: xcodegen generate
+      - name: Unsigniert bauen
+        run: |
+          xcodebuild -project InstaAdBlocker.xcodeproj -scheme InstaAdBlocker \
+            -configuration Release -sdk iphoneos -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
+      - name: IPA packen
+        run: |
+          mkdir Payload
+          cp -R build/Build/Products/Release-iphoneos/InstaAdBlocker.app Payload/
+          zip -qr InstaAdBlocker-unsigned.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: InstaAdBlocker-unsigned-ipa
+          path: InstaAdBlocker/InstaAdBlocker-unsigned.ipa
