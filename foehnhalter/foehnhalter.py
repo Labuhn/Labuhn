@@ -19,6 +19,8 @@ RING_D       = 70.0   # Innen-Ø
 RING_WALL    = 5.0
 RING_H       = 22.0
 RING_GAP     = 5.0    # Abstand Ring - Platte (wird durch die Verschmelzung gefüllt)
+OPEN_W       = 62.0   # Öffnung seitlich (Föhn unten ca. 58-62 mm)
+OPEN_SIDE    = -1     # -1 = Öffnung links (Griff zeigt nach rechts), +1 = umgekehrt (von vorne gesehen)
 BLEND        = 12.0   # Stärke der Verschmelzung (größer = weicher)
 RES          = 0.7    # Auflösung (mm)
 
@@ -53,6 +55,11 @@ def sdf(x, y, z):
     neck = seg3(x/1.5, y, z, 0, PLATE_T/2, 30, 0, yb, 9) - 7.0   # in x breiter gezogen
     d = smin(smin(plate, neck, BLEND), ring, BLEND*0.7)
     d = smax(d, ri - rho, 2.5)           # Bohrung für den Föhn
+    # Seitliche Öffnung mit Einlauftrichter, Enden weich verrundet
+    xs = x*OPEN_SIDE
+    hw = OPEN_W/2 + 0.7*max(0.0, xs - 22.0)
+    opening = max(10.0 - xs, abs(y-y0) - hw)
+    d = smax(d, -opening, 3.0)
     d = max(d, -y)                       # Rückseite plan an der Wand
     return -d                             # manifold: positiv = innen
 def seg3(px, py, pz, ax, ay, az, bx, by, bz):
