@@ -24,5 +24,5 @@ fig, axs = plt.subplots(1,3, figsize=(18,9))
 for ax,(az,el,t) in zip(axs,[(-35,28,'Schräg von vorne'),(0,0,'Von vorne (Wand dahinter)'),(90,5,'Von der Seite (Wand links)')]):
     p,c = view(az,el)
     ax.add_collection(PolyCollection(p, facecolors=c, edgecolors=c, linewidths=0.3))
-    ax.set_xlim(-80,80); ax.set_ylim(-70,70); ax.set_aspect('equal'); ax.axis('off'); ax.set_title(t)
+    ax.set_xlim(-75,75); ax.set_ylim(-60,60); ax.set_aspect('equal'); ax.axis('off'); ax.set_title(t)
 plt.tight_layout(); plt.savefig('fotos.png', dpi=80)
