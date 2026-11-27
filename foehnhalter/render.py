@@ -1,7 +1,7 @@
 import sys, numpy as np, trimesh, matplotlib; matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 from matplotlib.collections import PolyCollection
-m = trimesh.load(sys.argv[1] if len(sys.argv)>1 else 'foehnhalter.stl')
+m = trimesh.load(sys.argv[1] if len(sys.argv)>1 else 'foehnhalter_modell.stl')
 V = m.vertices[:, [0,2,1]].copy(); V[:,1] *= -1   # x rechts, z (aus Wand) -> Tiefe, y oben
 V = V - V.mean(0)
 N = m.face_normals[:, [0,2,1]].copy(); N[:,1] *= -1
@@ -24,5 +24,5 @@ fig, axs = plt.subplots(1,3, figsize=(18,9))
 for ax,(az,el,t) in zip(axs,[(-35,28,'Schräg von vorne'),(0,0,'Von vorne (Wand dahinter)'),(90,5,'Von der Seite (Wand links)')]):
     p,c = view(az,el)
     ax.add_collection(PolyCollection(p, facecolors=c, edgecolors=c, linewidths=0.3))
-    ax.set_xlim(-95,95); ax.set_ylim(-110,110); ax.set_aspect('equal'); ax.axis('off'); ax.set_title(t)
+    ax.set_xlim(-80,80); ax.set_ylim(-70,70); ax.set_aspect('equal'); ax.axis('off'); ax.set_title(t)
 plt.tight_layout(); plt.savefig('fotos.png', dpi=80)
