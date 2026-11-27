@@ -11,10 +11,11 @@ from manifold3d import Manifold
 # ---- Parameter (mm) ----
 HOLE_SPACING = 58.0   # Dübelloch-Abstand (gemessen ca. 58, Langloch gleicht +-3 aus)
 SLOT_TRAVEL  = 6.0
-# Würth ASSY 4x35 Senkkopf: Kopf-Ø 8,0 mm, Senkwinkel 90°
+# Würth ASSY 4x35 Senkkopf (Art. 019004035, Würth-eShop): Kopf-Ø dh = 8 mm, Kopfhöhe k = 2,5 mm
 SCREW_D      = 4.5    # Durchgang für 4-mm-Schraube
 HEAD_D       = 8.0    # Kopfdurchmesser laut Würth
-HEAD_CLEAR   = 0.5    # Luft am Kopf
+HEAD_K       = 2.5    # Kopfhöhe laut Würth
+HEAD_CLEAR   = 0.4    # Luft am Kopf
 SINK_EXTRA   = 0.2    # Kopf sitzt minimal tiefer -> sicher bündig
 HOLE_Z       = 50.0   # Höhe der Dübellöcher über Unterkante
 PLATE_T      = 6.5
@@ -75,10 +76,10 @@ def seg3(px, py, pz, ax, ay, az, bx, by, bz):
 bounds = [-60, -3, -3, 60, y0+ri+RING_WALL+3, HOLE_Z+SHIELD_R+3]
 body = Manifold.level_set(sdf, bounds, RES)
 
-# Langlöcher mit 90°-Senkung, Kegel endet genau an der Plattenvorderseite (y = PLATE_T)
+# Langlöcher mit Senkung nach Würth-Kopfmaßen, Kegel endet genau an der Plattenvorderseite (y = PLATE_T)
 cuts = []
-D_TOP = HEAD_D + HEAD_CLEAR + 2*SINK_EXTRA          # Ø an der Oberfläche
-SINK_H = (D_TOP - SCREW_D)/2                         # 90° -> Höhe = halbe Ø-Differenz
+D_TOP = HEAD_D + HEAD_CLEAR                         # Ø an der Oberfläche
+SINK_H = HEAD_K + SINK_EXTRA                         # Tiefe = Kopfhöhe + 0,2 -> Kopf sitzt bündig
 for sx in (-1, 1):
     ends = []
     for dx in (-SLOT_TRAVEL/2, SLOT_TRAVEL/2):
