@@ -11,7 +11,11 @@ from manifold3d import Manifold
 # ---- Parameter (mm) ----
 HOLE_SPACING = 58.0   # Dübelloch-Abstand (gemessen ca. 58, Langloch gleicht +-3 aus)
 SLOT_TRAVEL  = 6.0
-SCREW_D, HEAD_D = 4.5, 9.5
+# Würth ASSY 4x35 Senkkopf: Kopf-Ø 8,0 mm, Senkwinkel 90°
+SCREW_D      = 4.5    # Durchgang für 4-mm-Schraube
+HEAD_D       = 8.0    # Kopfdurchmesser laut Würth
+HEAD_CLEAR   = 0.5    # Luft am Kopf
+SINK_EXTRA   = 0.2    # Kopf sitzt minimal tiefer -> sicher bündig
 HOLE_Z       = 50.0   # Höhe der Dübellöcher über Unterkante
 PLATE_T      = 6.5
 SHIELD_R     = 12.0   # Rundung der Schildecken
@@ -71,15 +75,19 @@ def seg3(px, py, pz, ax, ay, az, bx, by, bz):
 bounds = [-60, -3, -3, 60, y0+ri+RING_WALL+3, HOLE_Z+SHIELD_R+3]
 body = Manifold.level_set(sdf, bounds, RES)
 
-# Langlöcher mit Senkung (Schraube von vorne)
+# Langlöcher mit 90°-Senkung, Kegel endet genau an der Plattenvorderseite (y = PLATE_T)
 cuts = []
+D_TOP = HEAD_D + HEAD_CLEAR + 2*SINK_EXTRA          # Ø an der Oberfläche
+SINK_H = (D_TOP - SCREW_D)/2                         # 90° -> Höhe = halbe Ø-Differenz
 for sx in (-1, 1):
-    a = Manifold.cylinder(PLATE_T*3, SCREW_D/2, SCREW_D/2, 32).translate((0, 0, -PLATE_T))
-    cone = Manifold.cylinder(HEAD_D/2-SCREW_D/2+0.01, SCREW_D/2, HEAD_D/2, 32).translate((0, 0, PLATE_T-(HEAD_D/2-SCREW_D/2)))
-    head = Manifold.cylinder(6.0, HEAD_D/2, HEAD_D/2, 32).translate((0, 0, PLATE_T))
-    one = Manifold.batch_boolean([a, cone, head], 0).rotate((-90, 0, 0))
-    for dx in np.linspace(-SLOT_TRAVEL/2, SLOT_TRAVEL/2, 9):
-        cuts.append(one.translate((sx*HOLE_SPACING/2+dx, 0, HOLE_Z)))
+    ends = []
+    for dx in (-SLOT_TRAVEL/2, SLOT_TRAVEL/2):
+        shaft = Manifold.cylinder(PLATE_T+2, SCREW_D/2, SCREW_D/2, 48).translate((0, 0, -1))
+        cone = Manifold.cylinder(SINK_H, SCREW_D/2, D_TOP/2, 64).translate((0, 0, PLATE_T-SINK_H))
+        above = Manifold.cylinder(8.0, D_TOP/2, D_TOP/2, 64).translate((0, 0, PLATE_T))
+        ends.append([m.rotate((-90, 0, 0)).translate((sx*HOLE_SPACING/2+dx, 0, HOLE_Z)) for m in (shaft, cone, above)])
+    for k in range(3):
+        cuts.append(Manifold.batch_hull([ends[0][k], ends[1][k]]))
 body = body - Manifold.batch_boolean(cuts, 0)
 body = body.translate((0, 0, -0.6)).trim_by_plane((0, 0, 1), 0.0)   # plane Auflage
 
