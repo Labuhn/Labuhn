@@ -20,7 +20,7 @@ RING_WALL    = 5.0
 RING_H       = 22.0
 RING_GAP     = 5.0    # Abstand Ring - Platte (wird durch die Verschmelzung gefüllt)
 OPEN_W       = 62.0   # Öffnung seitlich (Föhn unten ca. 58-62 mm)
-OPEN_SIDE    = -1     # -1 = Öffnung links (Griff zeigt nach rechts), +1 = umgekehrt (von vorne gesehen)
+OPEN_SIDE    = 1      # +1 = Öffnung rechts (Griff zeigt nach links), -1 = links (von vorne gesehen)
 BLEND        = 12.0   # Stärke der Verschmelzung (größer = weicher)
 RES          = 0.7    # Auflösung (mm)
 
