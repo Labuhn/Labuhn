@@ -1,83 +1,84 @@
-"""Föhnhalter (Design-Version): Ring mit schlankem Hals und schildförmiger Wandplatte.
+"""Föhnhalter (Design-Version, aus einem Guss): Schildplatte, Hals und Ring
+weich miteinander verschmolzen (Signed-Distance-Field mit Smooth-Union).
 Föhn wird mit der Düse nach unten von oben durchgesteckt und hängt mit dem
 Griffansatz auf dem Ring.
 
 Koordinaten (= Druckausrichtung): x quer, y von der Wand weg, z nach oben.
-Ring und Plattenunterkante stehen auf dem Druckbett. Plattenflanken < 45° -> keine Stützen."""
-import numpy as np, trimesh
-from manifold3d import Manifold, CrossSection
+Ring und Plattenspitze stehen auf dem Druckbett -> keine Stützen."""
+import math, numpy as np, trimesh
+from manifold3d import Manifold
 
-SEG = 96
 # ---- Parameter (mm) ----
 HOLE_SPACING = 58.0   # Dübelloch-Abstand (gemessen ca. 58, Langloch gleicht +-3 aus)
 SLOT_TRAVEL  = 6.0
 SCREW_D, HEAD_D = 4.5, 9.5
-HOLE_Z       = 52.0   # Höhe der Dübellöcher über Unterkante
-PLATE_T      = 6.0
-EDGE_R       = 2.5    # Kantenrundung der Platte
-TOP_HALF_W   = 44.0   # halbe Breite oben
-TOP_R        = 12.0   # Radius der oberen Ecken
-BOT_R        = 14.0   # Radius der unteren Spitze
+HOLE_Z       = 50.0   # Höhe der Dübellöcher über Unterkante
+PLATE_T      = 6.5
+SHIELD_R     = 12.0   # Rundung der Schildecken
 RING_D       = 70.0   # Innen-Ø
-RING_WALL    = 4.5
-RING_H       = 20.0
-RING_GAP     = 6.0    # Abstand Ring - Platte
+RING_WALL    = 5.0
+RING_H       = 22.0
+RING_GAP     = 5.0    # Abstand Ring - Platte (wird durch die Verschmelzung gefüllt)
+BLEND        = 12.0   # Stärke der Verschmelzung (größer = weicher)
+RES          = 0.7    # Auflösung (mm)
 
-def torus_y(R, r, x, z, y=PLATE_T/2):
-    t = Manifold.revolve(CrossSection.circle(r, 32).translate((R, 0)), SEG)   # Achse z
-    return t.rotate((90, 0, 0)).translate((x, y, z))                          # Achse y
+ri = RING_D/2; rc = ri + RING_WALL/2
+y0 = PLATE_T + RING_GAP + ri + RING_WALL
+# Schild: Dreieck der Eckmittelpunkte, um SHIELD_R aufgedickt
+TRI = [(-(HOLE_SPACING/2+2), HOLE_Z), (HOLE_SPACING/2+2, HOLE_Z), (0.0, SHIELD_R)]
 
-# Wandplatte: Hülle aus zwei oberen Ecken und unterer Rundung -> Schild
-yc = PLATE_T/2; rr = PLATE_T/2   # Kantenrundung = halbe Dicke (voll gerundete Kante)
-plate = Manifold.batch_hull([
-    torus_y(TOP_R-rr, rr, -(TOP_HALF_W-TOP_R), HOLE_Z),
-    torus_y(TOP_R-rr, rr,  (TOP_HALF_W-TOP_R), HOLE_Z),
-    torus_y(BOT_R-rr, rr, 0, BOT_R),
-])
+def smin(a, b, k):
+    h = max(k-abs(a-b), 0.0)/k; return min(a, b) - h*h*k*0.25
+def smax(a, b, k): return -smin(-a, -b, k)
+def seg2(px, py, ax, ay, bx, by):
+    dx, dy = bx-ax, by-ay; t = max(0.0, min(1.0, ((px-ax)*dx+(py-ay)*dy)/(dx*dx+dy*dy)))
+    return math.hypot(px-ax-t*dx, py-ay-t*dy)
+def tri_sdf(px, py):
+    d = min(seg2(px, py, *TRI[i], *TRI[(i+1) % 3]) for i in range(3))
+    # innen/aussen
+    c = [(TRI[(i+1)%3][0]-TRI[i][0])*(py-TRI[i][1])-(TRI[(i+1)%3][1]-TRI[i][1])*(px-TRI[i][0]) for i in range(3)]
+    inside = all(v >= 0 for v in c) or all(v <= 0 for v in c)
+    return -d if inside else d
+def sdf(x, y, z):
+    # Platte: gerundet extrudiertes Schild
+    d2 = tri_sdf(x, z) - SHIELD_R
+    rr = PLATE_T/2
+    wx, wy = d2 + rr, abs(y-PLATE_T/2) - PLATE_T/2 + rr
+    plate = min(max(wx, wy), 0.0) + math.hypot(max(wx, 0.0), max(wy, 0.0)) - rr
+    # Ring: Rotationskörper mit kapselförmigem Querschnitt
+    rho = math.hypot(x, y-y0)
+    ring = seg2(rho, z, rc, RING_WALL/2, rc, RING_H-RING_WALL/2) - RING_WALL/2
+    # Hals: Kapsel von Plattenmitte zur Ringrückseite
+    yb = y0 - rc
+    neck = seg3(x/1.5, y, z, 0, PLATE_T/2, 30, 0, yb, 9) - 7.0   # in x breiter gezogen
+    d = smin(smin(plate, neck, BLEND), ring, BLEND*0.7)
+    d = smax(d, ri - rho, 2.5)           # Bohrung für den Föhn
+    d = max(d, -y)                       # Rückseite plan an der Wand
+    return -d                             # manifold: positiv = innen
+def seg3(px, py, pz, ax, ay, az, bx, by, bz):
+    dx, dy, dz = bx-ax, by-ay, bz-az
+    t = max(0.0, min(1.0, ((px-ax)*dx+(py-ay)*dy+(pz-az)*dz)/(dx*dx+dy*dy+dz*dz)))
+    return math.sqrt((px-ax-t*dx)**2+(py-ay-t*dy)**2+(pz-az-t*dz)**2)
 
-# Ring mit gerundetem Querschnitt (Rotationskörper)
-ri = RING_D/2; ro = ri+RING_WALL
-y0 = PLATE_T + RING_GAP + ro
-prof = CrossSection.batch_hull([
-    CrossSection.circle(RING_WALL/2, 32).translate((ri+RING_WALL/2, RING_WALL/2)),
-    CrossSection.circle(RING_WALL/2, 32).translate((ri+RING_WALL/2, RING_H-RING_WALL/2)),
-])
-ring = Manifold.revolve(prof, 160).translate((0, y0, 0))
 
-# Hals: weicher Übergang von der Platte zur Ringrückseite
-def sph(x, y, z, r=4.0): return Manifold.sphere(r, 32).translate((x, y, z))
-yb = y0 - ri - RING_WALL/2   # Mitte der Ringwand hinten
-neck = Manifold.batch_hull([
-    sph(-12, rr, 4), sph(12, rr, 4), sph(-9, rr, 34), sph(9, rr, 34),
-    sph(-17, yb, 4, 2.25), sph(17, yb, 4, 2.25),
-    sph(-15, yb, RING_H-2.25, 2.25), sph(15, yb, RING_H-2.25, 2.25),
-])
-body = Manifold.batch_boolean([plate, ring, neck], 0)   # 0 = add (union)
-bore = Manifold.cylinder(RING_H+10, ri, ri, 160).translate((0, y0, -5))
-body = body - bore
+bounds = [-60, -3, -3, 60, y0+ri+RING_WALL+3, HOLE_Z+SHIELD_R+3]
+body = Manifold.level_set(sdf, bounds, RES)
 
 # Langlöcher mit Senkung (Schraube von vorne)
 cuts = []
 for sx in (-1, 1):
-    a = Manifold.cylinder(PLATE_T*3, SCREW_D/2, SCREW_D/2, 32)
-    cone = Manifold.cylinder(HEAD_D/2-SCREW_D/2+0.01, SCREW_D/2, HEAD_D/2, 32)
-    head = Manifold.cylinder(2.0, HEAD_D/2, HEAD_D/2, 32)
-    one = Manifold.batch_boolean([a.translate((0, 0, -PLATE_T)),
-                                  cone.translate((0, 0, PLATE_T-(HEAD_D/2-SCREW_D/2))),
-                                  head.translate((0, 0, PLATE_T))], 0)
-    one = one.rotate((-90, 0, 0))   # Achse z -> y
+    a = Manifold.cylinder(PLATE_T*3, SCREW_D/2, SCREW_D/2, 32).translate((0, 0, -PLATE_T))
+    cone = Manifold.cylinder(HEAD_D/2-SCREW_D/2+0.01, SCREW_D/2, HEAD_D/2, 32).translate((0, 0, PLATE_T-(HEAD_D/2-SCREW_D/2)))
+    head = Manifold.cylinder(6.0, HEAD_D/2, HEAD_D/2, 32).translate((0, 0, PLATE_T))
+    one = Manifold.batch_boolean([a, cone, head], 0).rotate((-90, 0, 0))
     for dx in np.linspace(-SLOT_TRAVEL/2, SLOT_TRAVEL/2, 9):
         cuts.append(one.translate((sx*HOLE_SPACING/2+dx, 0, HOLE_Z)))
 body = body - Manifold.batch_boolean(cuts, 0)
-
-# Unterseite plan machen (Druckbett)
-body = body.translate((0, 0, -0.6)).trim_by_plane((0, 0, 1), 0.0)
+body = body.translate((0, 0, -0.6)).trim_by_plane((0, 0, 1), 0.0)   # plane Auflage
 
 mesh = body.to_mesh()
 tm = trimesh.Trimesh(mesh.vert_properties[:, :3], mesh.tri_verts)
 print('watertight', tm.is_watertight, 'volume cm3', round(tm.volume/1000, 1), 'bounds', tm.bounds.round(1).tolist())
-print('Ring-Oberkante unter Dübelloch:', round(HOLE_Z-RING_H, 1), 'mm')
 tm.export('/home/user/Labuhn/foehnhalter/foehnhalter.stl')
-# Für render.py: y = oben, z = aus der Wand
-r = tm.copy(); r.vertices = r.vertices[:, [0, 2, 1]]; r.invert()
+r = tm.copy(); r.vertices = r.vertices[:, [0, 2, 1]]; r.invert()   # für render.py: y oben
 r.export('/home/user/Labuhn/foehnhalter/foehnhalter_modell.stl')
